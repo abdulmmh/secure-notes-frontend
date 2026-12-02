@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Secure Notes - Notes</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <nav id="nav"></nav>
+  <h2 id="heading">My Notes</h2>
+  <div id="msg"></div>
+
+  <form id="noteForm">
+    <input type="text" id="title" placeholder="Title" required />
+    <textarea id="content" placeholder="Content" rows="3"></textarea>
+    <button type="submit">Add note</button>
+  </form>
+
+  <div id="list"></div>
+  <div id="pager"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    const me = requireLogin();
+    if (me) {
+      renderNav();
+      if (me.role === 'admin') document.getElementById('heading').textContent = 'All Notes (admin view)';
+    }
+
+    let page = 1;
+    const limit = 5;
+
+    async function load() {
+      try {
+        const res = await api(`/api/notes?page=${page}&limit=${limit}`);
+        const list = document.getElementById('list');
+        list.innerHTML = '';
+        if (!res.data.length) list.append(h('p', {}, 'No notes yet.'));
+
+        res.data.forEach((n) => {
+          const mine = n.owner && n.owner._id === me.id;
+          list.append(
+            h('div', { class: 'card' },
+              h('strong', {}, n.title),
+              h('p', {}, n.content),
+              h('small', {}, `${n.owner ? n.owner.name + ' (' + n.owner.email + ') - ' : ''}${new Date(n.createdAt).toLocaleString()}`),
+              mine && h('div', {},
+                h('button', { onclick: () => editNote(n) }, 'Edit'),
+                h('button', { onclick: () => deleteNote(n._id) }, 'Delete')
+              )
+            )
+          );
+        });
+
+        renderPager(document.getElementById('pager'), res.page, res.page < res.totalPages,
+          `Page ${res.page} of ${res.totalPages || 1} (${res.total} notes)`,
+          (p) => { page = p; load(); });
+      } catch (err) { showMsg(err.message); }
+    }
+
+    document.getElementById('noteForm').onsubmit = async (e) => {
+      e.preventDefault();
+      clearMsg();
+      try {
+        await api('/api/notes', 'POST', {
+          title: document.getElementById('title').value,
+          content: document.getElementById('content').value,
+        });
+        e.target.reset();
+        page = 1;
+        load();
+      } catch (err) { showMsg(err.message); }
+    };
+
+    async function editNote(n) {
+      const title = prompt('Title', n.title);
+      if (title === null) return;
+      const content = prompt('Content', n.content);
+      if (content === null) return;
+      try {
+        await api(`/api/notes/${n._id}`, 'PUT', { title, content });
+        load();
+      } catch (err) { showMsg(err.message); }
+    }
+
+    async function deleteNote(id) {
+      if (!confirm('Delete this note?')) return;
+      try {
+        await api(`/api/notes/${id}`, 'DELETE');
+        load();
+      } catch (err) { showMsg(err.message); }
+    }
+
+    if (me) load();
+  </script>
+</body>
+</html>

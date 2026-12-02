@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Secure Notes - Users (Admin)</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <nav id="nav"></nav>
+  <h2>Manage Users</h2>
+  <div id="msg"></div>
+
+  <form id="userForm">
+    <h3 id="formTitle">Add user</h3>
+    <input type="text" id="name" placeholder="Name" required />
+    <input type="email" id="email" placeholder="Email" required />
+    <input type="password" id="password" placeholder="Password (min 6 chars)" />
+    <select id="role">
+      <option value="user">user</option>
+      <option value="admin">admin</option>
+    </select>
+    <input type="text" id="interests" placeholder="Interests, comma separated" />
+    <button type="submit" id="saveBtn">Add user</button>
+    <button type="button" id="cancelBtn" class="hidden">Cancel edit</button>
+  </form>
+
+  <h3>All users</h3>
+  <div id="list"></div>
+  <div id="pager"></div>
+
+  <h3>Users grouped by interest</h3>
+  <div id="groups"></div>
+  <div id="groupPager"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    const me = requireLogin(true);
+    if (me) renderNav();
+
+    let page = 1, groupPage = 1, editingId = null;
+    const $ = (id) => document.getElementById(id);
+
+    async function loadUsers() {
+      try {
+        const res = await api(`/api/users?page=${page}&limit=5`);
+        $('list').innerHTML = '';
+        res.data.forEach((u) => {
+          $('list').append(
+            h('div', { class: 'card' },
+              h('strong', {}, u.name), ` - ${u.email} - ${u.role}`,
+              h('p', {}, 'Interests: ' + (u.interests.join(', ') || '-')),
+              h('button', { onclick: () => startEdit(u) }, 'Edit'),
+              h('button', { onclick: () => removeUser(u) }, 'Delete'),
+              h('a', { href: `posts.html?user=${u._id}` }, ' View posts')
+            )
+          );
+        });
+        renderPager($('pager'), res.page, res.page < res.totalPages,
+          `Page ${res.page} of ${res.totalPages || 1} (${res.total} users)`,
+          (p) => { page = p; loadUsers(); });
+      } catch (err) { showMsg(err.message); }
+    }
+
+    async function loadGroups() {
+      try {
+        const res = await api(`/api/users/group/interests?page=${groupPage}&limit=5`);
+        $('groups').innerHTML = '';
+        res.data.forEach((g) => {
+          $('groups').append(
+            h('div', { class: 'card' },
+              h('strong', {}, `${g.interest} (${g.count})`),
+              h('p', {}, g.users.map((u) => u.name).join(', '))
+            )
+          );
+        });
+        renderPager($('groupPager'), res.page, res.page < res.totalPages,
+          `Page ${res.page} of ${res.totalPages || 1}`,
+          (p) => { groupPage = p; loadGroups(); });
+      } catch (err) { showMsg(err.message); }
+    }
+
+    function resetForm() {
+      editingId = null;
+      $('userForm').reset();
+      $('formTitle').textContent = 'Add user';
+      $('saveBtn').textContent = 'Add user';
+      $('password').placeholder = 'Password (min 6 chars)';
+      $('cancelBtn').classList.add('hidden');
+    }
+
+    function startEdit(u) {
+      editingId = u._id;
+      $('name').value = u.name;
+      $('email').value = u.email;
+      $('role').value = u.role;
+      $('interests').value = u.interests.join(', ');
+      $('password').value = '';
+      $('password').placeholder = 'New password (leave empty to keep)';
+      $('formTitle').textContent = 'Edit user';
+      $('saveBtn').textContent = 'Save changes';
+      $('cancelBtn').classList.remove('hidden');
+      window.scrollTo(0, 0);
+    }
+
+    $('cancelBtn').onclick = resetForm;
+
+    $('userForm').onsubmit = async (e) => {
+      e.preventDefault();
+      clearMsg();
+      const body = {
+        name: $('name').value,
+        email: $('email').value,
+        role: $('role').value,
+        interests: $('interests').value.split(',').map((s) => s.trim()).filter(Boolean),
+      };
+      if ($('password').value) body.password = $('password').value;
+      try {
+        if (editingId) await api(`/api/users/${editingId}`, 'PUT', body);
+        else await api('/api/users', 'POST', body);
+        showMsg(editingId ? 'User updated' : 'User added', 'success');
+        resetForm();
+        loadUsers();
+        loadGroups();
+      } catch (err) { showMsg(err.message); }
+    };
+
+    async function removeUser(u) {
+      if (!confirm(`Delete ${u.name} and all their notes and posts?`)) return;
+      clearMsg();
+      try {
+        await api(`/api/users/${u._id}`, 'DELETE');
+        loadUsers();
+        loadGroups();
+      } catch (err) { showMsg(err.message); }
+    }
+
+    if (me) { loadUsers(); loadGroups(); }
+  </script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Secure Notes - Posts</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <nav id="nav"></nav>
+  <h2>Posts</h2>
+  <div id="msg"></div>
+
+  <form id="postForm">
+    <h3>New post</h3>
+    <input type="text" id="title" placeholder="Title" required />
+    <textarea id="body" placeholder="Body" rows="3"></textarea>
+    <button type="submit">Publish</button>
+  </form>
+
+  <h3 id="viewing"></h3>
+  <button id="meBtn">My posts</button>
+  <details>
+    <summary>View another user's posts</summary>
+    <p><small>Paste a user ID (admins can open a user's posts from the Users page).</small></p>
+    <input type="text" id="userId" placeholder="Paste user ID" />
+    <button id="viewBtn">View posts</button>
+  </details>
+
+  <div id="list"></div>
+  <div id="pager"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    const me = requireLogin();
+    if (me) renderNav();
+
+    // allow ?user=<id> (admin users page links here)
+    let targetId = new URLSearchParams(location.search).get('user') || (me && me.id);
+    let page = 1;
+    const limit = 5;
+
+    async function load() {
+      clearMsg();
+      document.getElementById('userId').value = targetId === me.id ? '' : targetId;
+      try {
+        const res = await api(`/api/posts/user/${targetId}?page=${page}&limit=${limit}`);
+        document.getElementById('viewing').textContent =
+          targetId === me.id ? 'My posts' : `Posts by ${res.user.name}`;
+
+        const list = document.getElementById('list');
+        list.innerHTML = '';
+        if (!res.posts.length) list.append(h('p', {}, 'No posts.'));
+
+        res.posts.forEach((p) => {
+          const mine = p.author === me.id;
+          list.append(
+            h('div', { class: 'card' },
+              h('strong', {}, p.title),
+              h('p', {}, p.body),
+              h('small', {}, new Date(p.createdAt).toLocaleString()),
+              mine && h('div', {},
+                h('button', { onclick: () => editPost(p) }, 'Edit'),
+                h('button', { onclick: () => deletePost(p._id) }, 'Delete')
+              )
+            )
+          );
+        });
+
+        renderPager(document.getElementById('pager'), res.page, res.hasMore,
+          `Page ${res.page}`, (n) => { page = n; load(); });
+      } catch (err) {
+        document.getElementById('list').innerHTML = '';
+        showMsg(err.message);
+      }
+    }
+
+    document.getElementById('viewBtn').onclick = () => {
+      targetId = document.getElementById('userId').value.trim();
+      page = 1;
+      load();
+    };
+    document.getElementById('meBtn').onclick = () => { targetId = me.id; page = 1; load(); };
+
+    document.getElementById('postForm').onsubmit = async (e) => {
+      e.preventDefault();
+      clearMsg();
+      try {
+        await api('/api/posts', 'POST', {
+          title: document.getElementById('title').value,
+          body: document.getElementById('body').value,
+        });
+        e.target.reset();
+        targetId = me.id;
+        page = 1;
+        load();
+      } catch (err) { showMsg(err.message); }
+    };
+
+    async function editPost(p) {
+      const title = prompt('Title', p.title);
+      if (title === null) return;
+      const body = prompt('Body', p.body);
+      if (body === null) return;
+      try {
+        await api(`/api/posts/${p._id}`, 'PUT', { title, body });
+        load();
+      } catch (err) { showMsg(err.message); }
+    }
+
+    async function deletePost(id) {
+      if (!confirm('Delete this post?')) return;
+      try {
+        await api(`/api/posts/${id}`, 'DELETE');
+        load();
+      } catch (err) { showMsg(err.message); }
+    }
+
+    if (me) load();
+  </script>
+</body>
+</html>
