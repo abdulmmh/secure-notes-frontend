@@ -2,7 +2,7 @@
 
 Plain HTML, CSS and vanilla JavaScript client for the Secure Notes API. No framework, no build step.
 
-- **Live site:** https://srnotes.netlify.app/.netlify.app
+- **Live site:** https://srnotes.netlify.app
 - **Backend API:** https://secure-notes-api-n1c2.onrender.com
 - **Backend repo:** https://github.com/abdulmmh/secure-notes-api
 
