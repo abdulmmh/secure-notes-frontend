@@ -11,21 +11,18 @@
   <h2>Posts</h2>
   <div id="msg"></div>
 
-  <form id="postForm">
+  <form id="postForm" class="hidden">
     <h3>New post</h3>
     <input type="text" id="title" placeholder="Title" required />
     <textarea id="body" placeholder="Body" rows="3"></textarea>
     <button type="submit">Publish</button>
   </form>
 
+  <div>
+    <button id="allBtn">All posts</button>
+    <button id="meBtn" class="hidden">My posts</button>
+  </div>
   <h3 id="viewing"></h3>
-  <button id="meBtn">My posts</button>
-  <details>
-    <summary>View another user's posts</summary>
-    <p><small>Paste a user ID (admins can open a user's posts from the Users page).</small></p>
-    <input type="text" id="userId" placeholder="Paste user ID" />
-    <button id="viewBtn">View posts</button>
-  </details>
 
   <div id="list"></div>
   <div id="pager"></div>
@@ -33,33 +30,57 @@
   <script src="js/api.js"></script>
   <script src="js/ui.js"></script>
   <script>
-    const me = requireLogin();
-    if (me) renderNav();
+    // Public page: posts are visible to everyone, no login needed. `me` is null for visitors.
+    const me = getUser();
+    renderNav();
+    const $ = (id) => document.getElementById(id);
+    if (me) {
+      $('postForm').classList.remove('hidden');
+      $('meBtn').classList.remove('hidden');
+    }
 
-    // allow ?user=<id> (admin users page links here)
-    let targetId = new URLSearchParams(location.search).get('user') || (me && me.id);
+    // viewUser === null -> feed of all posts (newest first)
+    // viewUser === <id> -> posts of that one user (?user=<id> also works, e.g. from the admin Users page)
+    let viewUser = new URLSearchParams(location.search).get('user');
     let page = 1;
     const limit = 5;
 
     async function load() {
       clearMsg();
-      document.getElementById('userId').value = targetId === me.id ? '' : targetId;
       try {
-        const res = await api(`/api/posts/user/${targetId}?page=${page}&limit=${limit}`);
-        document.getElementById('viewing').textContent =
-          targetId === me.id ? 'My posts' : `Posts by ${res.user.name}`;
+        let posts, hasMore;
+        if (viewUser) {
+          const res = await api(`/api/posts/user/${viewUser}?page=${page}&limit=${limit}`);
+          posts = res.posts;
+          hasMore = res.hasMore;
+          $('viewing').textContent = me && viewUser === me.id ? 'My posts' : `Posts by ${res.user.name}`;
+        } else {
+          const res = await api(`/api/posts?page=${page}&limit=${limit}`);
+          posts = res.data;
+          hasMore = res.hasMore;
+          $('viewing').textContent = 'All posts (newest first)';
+        }
 
-        const list = document.getElementById('list');
-        list.innerHTML = '';
-        if (!res.posts.length) list.append(h('p', {}, 'No posts.'));
+        $('list').innerHTML = '';
+        if (!posts.length) $('list').append(h('p', {}, 'No posts.'));
 
-        res.posts.forEach((p) => {
-          const mine = p.author === me.id;
-          list.append(
+        posts.forEach((p) => {
+          // feed gives author as {_id, name}; per-user view gives the author id
+          const author = p.author && typeof p.author === 'object' ? p.author : null;
+          const authorId = author ? author._id : p.author;
+          const mine = me && authorId === me.id;
+          $('list').append(
             h('div', { class: 'card' },
               h('strong', {}, p.title),
               h('p', {}, p.body),
-              h('small', {}, new Date(p.createdAt).toLocaleString()),
+              h('small', {},
+                author && h('a', {
+                  href: '#',
+                  onclick: (e) => { e.preventDefault(); viewUser = authorId; page = 1; load(); },
+                }, author.name),
+                author && ' - ',
+                new Date(p.createdAt).toLocaleString()
+              ),
               mine && h('div', {},
                 h('button', { onclick: () => editPost(p) }, 'Edit'),
                 h('button', { onclick: () => deletePost(p._id) }, 'Delete')
@@ -68,31 +89,27 @@
           );
         });
 
-        renderPager(document.getElementById('pager'), res.page, res.hasMore,
-          `Page ${res.page}`, (n) => { page = n; load(); });
+        renderPager($('pager'), page, hasMore, `Page ${page}`, (n) => { page = n; load(); });
       } catch (err) {
-        document.getElementById('list').innerHTML = '';
+        $('list').innerHTML = '';
+        $('pager').innerHTML = '';
         showMsg(err.message);
       }
     }
 
-    document.getElementById('viewBtn').onclick = () => {
-      targetId = document.getElementById('userId').value.trim();
-      page = 1;
-      load();
-    };
-    document.getElementById('meBtn').onclick = () => { targetId = me.id; page = 1; load(); };
+    $('allBtn').onclick = () => { viewUser = null; page = 1; load(); };
+    $('meBtn').onclick = () => { viewUser = me.id; page = 1; load(); };
 
-    document.getElementById('postForm').onsubmit = async (e) => {
+    $('postForm').onsubmit = async (e) => {
       e.preventDefault();
       clearMsg();
       try {
         await api('/api/posts', 'POST', {
-          title: document.getElementById('title').value,
-          body: document.getElementById('body').value,
+          title: $('title').value,
+          body: $('body').value,
         });
         e.target.reset();
-        targetId = me.id;
+        viewUser = null;
         page = 1;
         load();
       } catch (err) { showMsg(err.message); }
@@ -117,7 +134,7 @@
       } catch (err) { showMsg(err.message); }
     }
 
-    if (me) load();
+    load();
   </script>
 </body>
 </html>

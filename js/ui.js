@@ -1,9 +1,9 @@
 function renderNav() {
-  const user = getUser();
+  const user = getUser(); // null when logged out (posts page is public)
   const nav = document.getElementById('nav');
   nav.innerHTML = '';
-  const links = [['notes.html', 'Notes'], ['posts.html', 'Posts']];
-  if (user.role === 'admin') links.push(['users.html', 'Users']);
+  const links = user ? [['notes.html', 'Notes'], ['posts.html', 'Posts']] : [['posts.html', 'Posts']];
+  if (user && user.role === 'admin') links.push(['users.html', 'Users']);
   links.forEach(([href, label]) => {
     const a = document.createElement('a');
     a.href = href;
@@ -13,13 +13,20 @@ function renderNav() {
   const spacer = document.createElement('span');
   spacer.className = 'spacer';
   nav.appendChild(spacer);
-  const who = document.createElement('span');
-  who.textContent = `${user.name} (${user.role})`;
-  nav.appendChild(who);
-  const btn = document.createElement('button');
-  btn.textContent = 'Logout';
-  btn.onclick = logout;
-  nav.appendChild(btn);
+  if (user) {
+    const who = document.createElement('span');
+    who.textContent = `${user.name} (${user.role})`;
+    nav.appendChild(who);
+    const btn = document.createElement('button');
+    btn.textContent = 'Logout';
+    btn.onclick = logout;
+    nav.appendChild(btn);
+  } else {
+    const a = document.createElement('a');
+    a.href = 'index.html';
+    a.textContent = 'Login / Register';
+    nav.appendChild(a);
+  }
 }
 
 function showMsg(text, type = 'error') {

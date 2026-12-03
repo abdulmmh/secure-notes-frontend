@@ -12,9 +12,9 @@ Plain HTML, CSS and vanilla JavaScript client for the Secure Notes API. No frame
 
 | Page         | Who       | What                                                                                                                |
 | ------------ | --------- | ------------------------------------------------------------------------------------------------------------------- |
-| `index.html` | everyone  | Login and register                                                                                                  |
+| `index.html` | everyone | Login and register, link to public posts |
 | `notes.html` | logged in | Create, edit, delete and list notes (paginated). Admin sees everyone's notes, but can edit or delete only their own |
-| `posts.html` | logged in | Write and manage own posts, view any user's posts by user ID (paginated)                                            |
+| `posts.html` | everyone (no login) | Public feed of all posts, newest first (paginated). Click an author to see just their posts. Logged-in users can also write, edit and delete their own posts |
 | `users.html` | admin     | Add, edit, delete and list users (paginated), users grouped by interest, link to each user's posts                  |
 
 ## Files
